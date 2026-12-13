@@ -1,0 +1,269 @@
+<!doctype html>
+<!--
+  The page a browser tab shows when the proxy couldn't load a site, for both engines.
+  - STomp serves it itself (errorPage in src/lib/stomp.ts), with globalThis.stompError =
+    { url, status, error, kind } in its head.
+  - Scramjet's worker (public/sw.js) fetches it and puts the same object in, with engine: "scramjet".
+  It looks like cherri: the app keeps its colors, font and build info in localStorage under
+  "cherri.look" (src/lib/pageLook.ts), read here before anything is drawn. location.reload() retries
+  the real page with either engine.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>this page didn't load</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --surface: #fff8f7;
+        --container: #ffe9e8;
+        --high: #ffe1e1;
+        --on-surface: #532427;
+        --muted: #85525a;
+        --primary: #9c4054;
+        --on-primary: #fff;
+        --outline: #dcbfc0;
+        --body: "Google Sans Text", system-ui, sans-serif;
+        --brand: "Google Sans Rounded", var(--body);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #1a1112;
+          --container: #271d1e;
+          --high: #322829;
+          --on-surface: #f0dee0;
+          --muted: #d6c2c3;
+          --primary: #ffb2bd;
+          --on-primary: #5f1129;
+          --outline: #524344;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--surface);
+        color: var(--on-surface);
+        font: 15px/1.55 var(--body);
+      }
+      main {
+        width: min(440px, 100%);
+        text-align: center;
+      }
+      .mark {
+        display: inline-grid;
+        place-items: center;
+        width: 64px;
+        height: 64px;
+        margin-bottom: 20px;
+        border-radius: 22px;
+        background: var(--container);
+        color: var(--primary);
+        font: 700 26px/1 var(--brand);
+      }
+      h1 {
+        margin: 0 0 6px;
+        font: 600 24px/1.25 var(--brand);
+        font-variation-settings: "ROND" 100;
+      }
+      p {
+        margin: 0 auto 24px;
+        max-width: 34ch;
+        color: var(--muted);
+      }
+      .host {
+        color: var(--on-surface);
+        font-weight: 600;
+        word-break: break-all;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      button {
+        font: 500 14px/1 var(--body);
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 22px;
+        cursor: pointer;
+      }
+      .primary {
+        background: var(--primary);
+        color: var(--on-primary);
+      }
+      .quiet {
+        background: var(--container);
+        color: var(--on-surface);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      details {
+        margin-top: 28px;
+        text-align: left;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      summary {
+        cursor: pointer;
+        text-align: center;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      dl {
+        max-height: 220px;
+        overflow: auto;
+        overscroll-behavior: contain;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 14px;
+        margin: 12px 0 0;
+        padding: 14px 16px;
+        border-radius: 18px;
+        background: var(--high);
+        color: var(--on-surface);
+        font: 12px/1.5 ui-monospace, monospace;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        word-break: break-word;
+      }
+    </style>
+    <script>
+      // before the body: the page never shows in the wrong colors
+      (() => {
+        let look = null;
+        try {
+          look = JSON.parse(localStorage.getItem("cherri.look") || "null");
+        } catch {}
+        globalThis.cherriLook = look;
+        if (!look) return;
+        const root = document.documentElement.style;
+        const map = {
+          "--surface": "surface-container-low",
+          "--container": "surface-container",
+          "--high": "surface-container-highest",
+          "--on-surface": "on-surface",
+          "--muted": "on-surface-variant",
+          "--primary": "primary",
+          "--on-primary": "on-primary",
+          "--outline": "outline-variant",
+        };
+        for (const k in map) if (look.colors?.[map[k]]) root.setProperty(k, look.colors[map[k]]);
+        if (look.scheme) root.colorScheme = look.scheme;
+        if (look.font) {
+          const style = document.createElement("style");
+          style.textContent = look.font.css || "";
+          document.head.append(style);
+          if (look.font.body) root.setProperty("--body", look.font.body);
+          if (look.font.brand) root.setProperty("--brand", look.font.brand);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">:(</div>
+      <h1 id="title">this page didn't load</h1>
+      <p id="why">something went wrong on the way to the site.</p>
+      <div class="actions">
+        <button class="primary" id="retry" type="button">try again</button>
+        <button class="quiet" id="copy" type="button">copy details</button>
+      </div>
+      <details>
+        <summary>details</summary>
+        <dl id="debug"></dl>
+      </details>
+    </main>
+    <script>
+      (() => {
+        const info = globalThis.stompError || {};
+        const look = globalThis.cherriLook || {};
+        const debug = look.debug || {};
+        let host = "";
+        try {
+          host = new URL(info.url).hostname.replace(/^www\./, "");
+        } catch {}
+        const error = String(info.error || "");
+        // scramjet doesn't say which kind of failure it was; its message does
+        const kind =
+          info.kind ||
+          (/timed? ?out/i.test(error)
+            ? "timeout"
+            : /connect|wisp|dns|resolve|refused|network|socket|tls|certificate/i.test(error)
+              ? "transport"
+              : "error");
+        const SAY = {
+          transport: ["couldn't reach the site", "the site didn't answer, or the address is wrong. check it, or give it another go."],
+          timeout: ["the site took too long", "it might be slow or down right now. give it another go in a moment."],
+          blocked: ["this site is blocked here", "cherri doesn't load this one."],
+          controller: ["the proxy restarted", "reload and it'll pick up where it left off."],
+          routing: ["this page didn't load", "something went wrong in the proxy. another go usually fixes it."],
+          error: ["this page didn't load", "something went wrong on the way to the site. try again, or switch the proxy engine in settings."],
+        };
+        const [title, why] = SAY[kind] || SAY.error;
+        document.title = title;
+        document.getElementById("title").textContent = title;
+        const p = document.getElementById("why");
+        p.textContent = why;
+        if (host && kind !== "blocked") {
+          const b = document.createElement("span");
+          b.className = "host";
+          b.textContent = host;
+          p.prepend(b, document.createElement("br"));
+        }
+
+        const rows = [
+          ["url", info.url || location.href],
+          ["what", `${kind}${info.status ? ` · ${info.status}` : ""}`],
+          ["error", error || "(none given)"],
+          ["engine", info.engine || "stomp"],
+          ["transport", debug.transport],
+          ["wisp", debug.wisp],
+          ["cherri", debug.version && `v${debug.version}${debug.commit ? ` (${debug.commit})` : ""}`],
+          ["time", new Date().toISOString()],
+          ["browser", navigator.userAgent],
+        ].filter(([, v]) => v);
+        const dl = document.getElementById("debug");
+        for (const [k, v] of rows) {
+          const dt = document.createElement("dt");
+          const dd = document.createElement("dd");
+          dt.textContent = k;
+          dd.textContent = v;
+          dl.append(dt, dd);
+        }
+
+        document.getElementById("retry").addEventListener("click", () => location.reload());
+        const copy = document.getElementById("copy");
+        copy.addEventListener("click", async () => {
+          const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+          try {
+            await navigator.clipboard.writeText(text);
+            copy.textContent = "copied";
+          } catch {
+            document.querySelector("details").open = true;
+            copy.textContent = "select it below";
+          }
+          setTimeout(() => (copy.textContent = "copy details"), 2000);
+        });
+      })();
+    </script>
+  </body>
+</html>
